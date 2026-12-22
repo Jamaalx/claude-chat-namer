@@ -5,6 +5,56 @@ All notable changes to this project are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.1.1] - 2026-12-22
+
+Fixes, checked against Claude Code 2.1.345.
+
+### Fixed
+
+- Text Claude Code writes under your role was taken for something you typed,
+  so it could become a title and showed up in `search` and `recap`:
+  background task results, the summary left by a compaction, `!command`
+  output, "[Request interrupted by user]".
+- In VS Code, a conversation started with a file open or text selected was
+  named after the "The user opened the file..." note instead of your message;
+  your message was not searchable either.
+- A first message too short to be a title ("hi") left the conversation as
+  "Empty conversation". The next message is used now.
+- The first `list --all` rewrote the whole cache once per project. It is
+  written once now: 45 s before, 16 s after, on a busy server with 1,778
+  transcripts in 371 projects.
+- A transcript that Claude Code trimmed in place
+  (`CLAUDE_CODE_TRANSCRIPT_LOCAL_GC`) could keep its old cached data and miss
+  new messages. It is read again.
+- The Stop hook read the whole transcript of a session without a name. It
+  stops after the first exchange now.
+- A damaged `chat-names.json` was treated as empty, and the next name saved
+  (also by the hook) wiped all the others. It is left untouched, and `name`
+  says what is wrong.
+- The hook could undo a name saved by another session while it was running.
+- `resume` gave a command that could not work when the conversation's directory
+  was gone (a removed worktree, for example). The `cd` is left out then;
+  current Claude Code versions find a session by its ID from anywhere.
+- `resume` on Windows gave a command that Windows PowerShell rejects
+  (`&&`).
+- `name`, `unname`, `resume` and `recap` silently took one conversation when a
+  UUID prefix matched several. They list them now.
+- `--project <full name>` could pick another project whose name contains it.
+- Without `--project`, the current project was not found for paths over 200
+  characters, or on Windows when the drive letter had another case.
+- With `--json`, having no transcripts at all printed no explanation, so the
+  `find` skill did not know to fall back to past-chat search. The explanation
+  goes to stderr; stdout stays valid JSON.
+- Subagent transcripts of older Claude Code versions (`agent-*.jsonl`) were
+  listed as conversations.
+
+### Added
+
+- Slash commands with what you typed after them (`/audit src/`) are
+  searchable, appear in `recap`, and are the title of a conversation that has
+  nothing else, instead of "Empty conversation".
+- CI also runs on Node 24.
+
 ## [1.1.0] - 2026-11-01
 
 ### Added
@@ -129,6 +179,7 @@ Maintenance pass.
   CLI (`npx claude-chat-namer`). Zero runtime dependencies.
 - Privacy policy (`PRIVACY.md`).
 
-[Unreleased]: https://github.com/Jamaalx/claude-chat-namer/compare/master...HEAD
+[1.1.1]: https://github.com/Jamaalx/claude-chat-namer/compare/v1.1.0...master
+[1.1.0]: https://github.com/Jamaalx/claude-chat-namer/releases/tag/v1.1.0
 [1.0.1]: https://github.com/Jamaalx/claude-chat-namer/compare/c27397e...master
 [1.0.0]: https://github.com/Jamaalx/claude-chat-namer/commit/c27397e
