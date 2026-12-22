@@ -58,16 +58,35 @@ export function getProjects() {
     }));
 }
 
+const isWindowsPath = (p) => /^([A-Za-z]:[\\/]|\\\\)/.test(p);
+
+/**
+ * The name Claude Code gives the project directory of `dir`: every
+ * non-alphanumeric char becomes "-", and over 200 characters the name is cut
+ * and a hash of the full path is appended.
+ */
+function projectNameForDir(dir) {
+  const encoded = dir.replace(/[^a-zA-Z0-9]/g, "-");
+  if (encoded.length <= 200) return encoded;
+  let hash = 0;
+  for (let i = 0; i < dir.length; i++) hash = ((hash << 5) - hash + dir.charCodeAt(i)) | 0;
+  return `${encoded.slice(0, 200)}-${Math.abs(hash).toString(36)}`;
+}
+
 /**
  * Claude Code stores the transcripts of a working directory in
- * ~/.claude/projects/<dir with every non-alphanumeric char replaced by "-">.
+ * ~/.claude/projects/<encoded dir>.
  * Return the project for `dir` (or its closest parent that has one).
  */
 export function findProjectForDir(projects, dir) {
   let current = dir;
   while (current) {
-    const encoded = current.replace(/[^a-zA-Z0-9]/g, "-");
-    const match = projects.find((p) => p.name === encoded);
+    const name = projectNameForDir(current);
+    let match = projects.find((p) => p.name === name);
+    if (!match && isWindowsPath(current)) {
+      // Same directory in another case: VS Code says c:\, a terminal C:\.
+      match = projects.find((p) => p.name.toLowerCase() === name.toLowerCase());
+    }
     if (match) return match;
     const parent = dirname(current);
     if (parent === current) break;
@@ -593,12 +612,18 @@ function shellQuote(s) {
 }
 
 /**
- * `claude --resume` only finds a session from the directory it was started
- * in, so the command includes the `cd`.
+ * The command includes the `cd`, so that Claude works in the conversation's
+ * directory (and because older Claude Code versions only find a session from
+ * there). When that directory is gone, e.g. a removed worktree, `cd` would
+ * fail and nothing would start, so it is left out.
  */
 export function resumeCommand(conv) {
   const resume = `claude --resume ${conv.uuid}`;
-  return conv.cwd ? `cd ${shellQuote(conv.cwd)} && ${resume}` : resume;
+  if (!conv.cwd || !existsSync(conv.cwd)) return resume;
+  // Windows PowerShell has no `&&`; this form works there, in PowerShell 7
+  // and in Git Bash.
+  if (isWindowsPath(conv.cwd)) return `cd "${conv.cwd}"; ${resume}`;
+  return `cd ${shellQuote(conv.cwd)} && ${resume}`;
 }
 
 /**
@@ -606,8 +631,10 @@ export function resumeCommand(conv) {
  */
 export function findConversations(conversations, ref) {
   if (!ref) return [];
-  const byId = conversations.filter((c) => c.uuid.startsWith(ref));
-  if (byId.length && /^[0-9a-f-]{4,}$/i.test(ref)) return byId;
+  if (/^[0-9a-f-]{4,}$/i.test(ref)) {
+    const byId = conversations.filter((c) => c.uuid.startsWith(ref.toLowerCase()));
+    if (byId.length) return byId;
+  }
   return searchConversations(conversations, ref);
 }
 

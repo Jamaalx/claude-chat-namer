@@ -106,9 +106,26 @@ function printConversations(list, heading) {
   console.log();
 }
 
+// Exits: there is nothing to work with. With --json stdout stays valid JSON
+// and the explanation goes to stderr.
+function noTranscripts() {
+  if (JSON_OUT) {
+    console.log("[]");
+    console.error(NO_TRANSCRIPTS);
+  } else {
+    console.log(NO_TRANSCRIPTS);
+  }
+  throw new Done();
+}
+// Thrown to stop without an error (process.exit() can cut off piped output).
+class Done extends Error {}
+
 // --all → every project; otherwise the selected one.
 async function loadConversations() {
-  if (ALL) return getAllConversations();
+  if (ALL) {
+    if (getProjects().length === 0) noTranscripts();
+    return getAllConversations();
+  }
   return getConversations(await selectProject());
 }
 
@@ -124,6 +141,19 @@ async function listCommand() {
   printConversations(conversations, `${conversations.length} conversation(s)${ALL ? " in all projects" : ""}:`);
 }
 
+// The one conversation whose UUID starts with `prefix`; explains itself and
+// returns null when there is none or more than one.
+function matchPrefix(conversations, prefix) {
+  const matches = conversations.filter((c) => c.uuid.startsWith(prefix.toLowerCase()));
+  if (matches.length === 1) return matches[0];
+  if (matches.length === 0) {
+    console.log(`${C.yellow}  No conversation matching "${prefix}"${C.reset}`);
+  } else {
+    printConversations(matches, `${matches.length} conversations start with "${prefix}", use a longer UUID prefix:`);
+  }
+  return null;
+}
+
 async function nameCommand(projectPath, uuid, name) {
   if (!uuid || !name) {
     console.log(
@@ -132,13 +162,8 @@ async function nameCommand(projectPath, uuid, name) {
     return;
   }
 
-  const conversations = getConversations(projectPath);
-  const match = conversations.find((c) => c.uuid.startsWith(uuid));
-
-  if (!match) {
-    console.log(`${C.yellow}  No conversation matching "${uuid}"${C.reset}`);
-    return;
-  }
+  const match = matchPrefix(getConversations(projectPath), uuid);
+  if (!match) return;
 
   nameConversation(projectPath, match.uuid, name);
   console.log(
@@ -174,11 +199,13 @@ async function pickOne(ref, usage) {
   }
   const matches = findConversations(await loadConversations(), ref);
   if (matches.length === 0) {
-    console.log(`${C.yellow}  No conversation matching "${ref}"${C.reset}`);
+    if (JSON_OUT) console.log("[]");
+    else console.log(`${C.yellow}  No conversation matching "${ref}"${C.reset}`);
     return null;
   }
-  if (matches.length > 1 && !matches[0].uuid.startsWith(ref)) {
-    // Several search hits: take the best one only if it is clearly best.
+  // (The same UUID twice is one conversation, copied to another project.)
+  if (matches.some((m) => m.uuid !== matches[0].uuid)) {
+    // Several hits: take the best one only if it is clearly best.
     const titleHits = matches.filter((m) => m.match === "title");
     if (titleHits.length !== 1) {
       printConversations(matches, `${matches.length} conversations match "${ref}", pick one by UUID:`);
@@ -204,10 +231,11 @@ async function resumeCmd(ref) {
     console.log(`  Run in a new terminal:\n    ${C.cyan}${cmd}${C.reset}\n`);
     return;
   }
-  console.log(`${C.dim}  Resuming "${conv.title}" in ${conv.cwd || "the current directory"}...${C.reset}\n`);
+  const dir = conv.cwd && existsSync(conv.cwd) ? conv.cwd : null;
+  console.log(`${C.dim}  Resuming "${conv.title}" in ${dir || "the current directory"}...${C.reset}\n`);
   const { spawn } = await import("child_process");
   const child = spawn("claude", ["--resume", conv.uuid], {
-    cwd: conv.cwd && existsSync(conv.cwd) ? conv.cwd : process.cwd(),
+    cwd: dir || process.cwd(),
     stdio: "inherit",
   });
   child.on("error", () => {
@@ -252,13 +280,8 @@ async function unnameCommand(projectPath, uuid) {
     return;
   }
 
-  const conversations = getConversations(projectPath);
-  const match = conversations.find((c) => c.uuid.startsWith(uuid));
-
-  if (!match) {
-    console.log(`${C.yellow}  No conversation matching "${uuid}"${C.reset}`);
-    return;
-  }
+  const match = matchPrefix(getConversations(projectPath), uuid);
+  if (!match) return;
 
   unnameConversation(projectPath, match.uuid);
   console.log(
@@ -404,20 +427,20 @@ async function interactiveMode() {
 
 async function selectProject() {
   const projects = getProjects();
-  if (projects.length === 0) {
-    console.log(NO_TRANSCRIPTS);
-    process.exit(0);
-  }
+  if (projects.length === 0) noTranscripts();
 
   // Check --project flag
   const projIdx = args.indexOf("--project");
   if (projIdx !== -1 && args[projIdx + 1]) {
     const query = args[projIdx + 1].toLowerCase();
-    const match = projects.find(
-      (p) =>
-        p.name.toLowerCase().includes(query) ||
-        p.displayName.toLowerCase().includes(query)
-    );
+    // The full name first: it can also be part of another project's name.
+    const match =
+      projects.find((p) => p.name.toLowerCase() === query) ||
+      projects.find(
+        (p) =>
+          p.name.toLowerCase().includes(query) ||
+          p.displayName.toLowerCase().includes(query)
+      );
     if (match) return match.path;
     console.log(`${C.yellow}  Project "${args[projIdx + 1]}" not found.${C.reset}`);
     process.exit(1);
@@ -537,6 +560,7 @@ async function main() {
         break;
     }
   } catch (err) {
+    if (err instanceof Done) return;
     console.error(`${C.yellow}  Error: ${err.message}${C.reset}`);
     process.exit(1);
   }
