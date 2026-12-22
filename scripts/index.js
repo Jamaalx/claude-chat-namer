@@ -153,11 +153,15 @@ function scanFile(filePath, meta, start = 0) {
 }
 
 /**
- * Parse a conversation JSONL file (no cache). Kept for the hook and tests.
+ * Parse a conversation JSONL file (no cache). `until(meta)` stops the scan
+ * early: the Stop hook needs the first exchange, not the whole file.
  */
-export function readTranscript(filePath) {
+export function readTranscript(filePath, { until } = {}) {
   const meta = emptyMeta();
-  scanFile(filePath, meta, 0);
+  scanLines(filePath, (line) => {
+    consumeLine(meta, line);
+    return !until?.(meta);
+  });
   return meta;
 }
 
@@ -418,12 +422,27 @@ export function generateAutoName(text) {
 // ─── Names persistence ─────────────────────────────────────────────────────
 
 export function loadNames(namesPath) {
-  if (!existsSync(namesPath)) return {};
   try {
-    return JSON.parse(readFileSync(namesPath, "utf-8"));
+    return loadNamesForUpdate(namesPath);
   } catch {
     return {};
   }
+}
+
+// Throws on a file we cannot read as names: saving over it would lose every
+// name in it.
+function loadNamesForUpdate(namesPath) {
+  if (!existsSync(namesPath)) return {};
+  let names;
+  try {
+    names = JSON.parse(readFileSync(namesPath, "utf-8"));
+  } catch {
+    // handled below
+  }
+  if (!names || typeof names !== "object" || Array.isArray(names)) {
+    throw new Error(`${namesPath} is not valid; fix or delete it, then try again`);
+  }
+  return names;
 }
 
 // Write to a temp file and rename it over the original. rename() is atomic on
@@ -441,7 +460,7 @@ export function saveNames(namesPath, names) {
  */
 export function nameConversation(projectPath, uuid, name, { auto = false } = {}) {
   const namesPath = join(projectPath, NAMES_FILE);
-  const names = loadNames(namesPath);
+  const names = loadNamesForUpdate(namesPath);
   names[uuid] = {
     name,
     namedAt: new Date().toISOString(),
@@ -456,7 +475,7 @@ export function nameConversation(projectPath, uuid, name, { auto = false } = {})
  */
 export function unnameConversation(projectPath, uuid) {
   const namesPath = join(projectPath, NAMES_FILE);
-  const names = loadNames(namesPath);
+  const names = loadNamesForUpdate(namesPath);
   delete names[uuid];
   saveNames(namesPath, names);
   return true;
@@ -603,7 +622,7 @@ export function readRecap(filePath, { turns = 12, maxChars = 12000 } = {}) {
 
 /**
  * Stream a transcript from byte `start`, calling onLine for every complete
- * line. Returns the offset just after the last complete line, so an
+ * line until it returns false. Returns the offset just after the last complete line, so an
  * incremental re-read never sees half a line (Claude Code always ends lines
  * with "\n"; a dangling tail is a line still being written).
  */
@@ -624,8 +643,8 @@ function scanLines(filePath, onLine, start = 0) {
         pending.push(buf.subarray(from, nl));
         const line = pending.length === 1 ? pending[0].toString("utf-8") : Buffer.concat(pending).toString("utf-8");
         pending = [];
-        if (line.trim()) onLine(line);
         lineEnd = pos + nl + 1;
+        if (line.trim() && onLine(line) === false) return lineEnd;
         from = nl + 1;
       }
       if (from < n) pending.push(Buffer.from(buf.subarray(from, n)));

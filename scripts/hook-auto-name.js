@@ -10,7 +10,7 @@
 
 import { existsSync } from "fs";
 import { join, dirname, basename } from "path";
-import { readTranscript, generateAutoName, loadNames, saveNames } from "./index.js";
+import { readTranscript, generateAutoName, loadNames, nameConversation } from "./index.js";
 
 const NAMES_FILE = "chat-names.json";
 
@@ -24,6 +24,7 @@ async function main() {
   try {
     // Read hook input from stdin
     let input = "";
+    process.stdin.setEncoding("utf8"); // a character may span two chunks
     for await (const chunk of process.stdin) {
       input += chunk;
     }
@@ -35,25 +36,24 @@ async function main() {
 
     const projectDir = dirname(transcriptPath);
     const uuid = basename(transcriptPath, ".jsonl");
-    const namesPath = join(projectDir, NAMES_FILE);
-    const names = loadNames(namesPath);
+    const names = loadNames(join(projectDir, NAMES_FILE));
 
     // Already named? Skip.
     if (names[uuid]?.name) return done();
 
-    const { firstMessage, messageCount } = readTranscript(transcriptPath);
+    // Runs after every turn until there is a name: stop at the first exchange,
+    // the transcript of a long session can be hundreds of MB.
+    const { firstMessage, messageCount } = readTranscript(transcriptPath, {
+      until: (meta) => meta.messageCount >= 2 && generateAutoName(meta.firstMessage),
+    });
 
     // Only name conversations with at least 2 messages (a real conversation)
     if (messageCount < 2) return done();
 
     const name = generateAutoName(firstMessage);
     if (name) {
-      names[uuid] = {
-        name,
-        namedAt: new Date().toISOString(),
-        auto: true,
-      };
-      saveNames(namesPath, names);
+      // Reads the names again: another session may have saved one meanwhile.
+      nameConversation(projectDir, uuid, name, { auto: true });
     }
 
     done();
