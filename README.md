@@ -14,9 +14,9 @@ Claude Code stores conversations as UUID-named `.jsonl` files. This plugin names
 
 ## In numbers
 
-Small, but real: published in Anthropic's plugin directory on Oct 2, 2026, and used since.
+Small, but real: published in Anthropic's plugin directory on Oct 2, 2026, and used since. Directory numbers are as of Oct 30, 2026, npm downloads as of Oct 31, 2026.
 
-<p align="center"><img src="docs/stats.svg" alt="chat-namer in numbers: 412 installs by 327 accounts from the Anthropic plugin directory, 51,610 loads with 0 errors, 13 active accounts in the last 28 days, 0 uninstalls, 233 npm downloads" width="820"></p>
+<p align="center"><img src="docs/stats.svg" alt="chat-namer in numbers, as of Oct 30, 2026: 412 installs by 327 accounts from the Anthropic plugin directory, 51,610 loads with 0 errors, 13 active accounts in the last 28 days, 0 uninstalls, 233 npm downloads" width="820"></p>
 
 <p align="center">
   <img src="docs/directory/installs-by-surface.png" alt="New installs per day by surface in the Anthropic plugin directory, Claude.ai and Cowork, since late September" width="400">
@@ -86,7 +86,7 @@ Every conversation gets the best name available, tagged with its source:
 | `[named]` | you named it with chat-namer |
 | `[ai]` | the title Claude Code generated |
 | `[summary]` | the compaction summary |
-| `[auto]` | the first thing you typed (slash commands are skipped) |
+| `[auto]` | the first thing you typed; a slash command such as `/audit src/` only if there is nothing else |
 
 A `Stop` hook also gives each new conversation a first-message name after its first exchange, as a fallback. No configuration needed.
 
@@ -115,7 +115,7 @@ Three skills do the work and Claude picks them on its own:
 | `recap` | "continue what we did on...", "where did we leave..." | `/chat-namer:recap <words>` |
 | `rename` | "name this chat", "give my chats proper names" | `/chat-namer:rename` |
 
-Search covers everything you typed in every project (all words must match, any order; title hits first, content hits with a snippet). The resume command includes the `cd`, because `claude --resume` only finds a conversation from the directory it was started in. Subagent traffic and tool output are left out.
+Search covers everything you typed in every project (all words must match, any order; title hits first, content hits with a snippet). The resume command includes the `cd`, so Claude works in the conversation's own directory (older Claude Code versions also only find it from there); if that directory is gone, the `cd` is left out. Subagent traffic, background task results and tool output are left out of the search.
 
 **In Claude.ai and the other Claude apps** the same skills use Claude's own past-chat search when your plan and settings allow it (Settings > Capabilities): they find the chat and give you its link, pull its context into the current chat, and suggest clear names for you to set.
 
@@ -137,7 +137,7 @@ Options: `--all`, `--project <name>`, `--limit <n>`, `--json` (machine-readable,
 
 ### Fast on big histories
 
-Transcripts are streamed, never loaded whole, and the metadata is cached. Transcripts are append-only, so a grown file is read only from where the last run stopped. On 8 GB of transcripts (577 conversations): about 4 s the first time, about 0.3 s after that.
+Transcripts are streamed, never loaded whole, and the metadata is cached. A transcript that only grew is read from where the last run stopped. On 8 GB of transcripts (577 conversations): about 4 s the first time, about 0.3 s after that.
 
 ## How it Works
 
@@ -177,11 +177,11 @@ bash test/smoke.sh          # runs the CLI + hook against fake transcripts
 claude plugin validate .    # checks plugin.json / marketplace.json
 ```
 
-CI runs the smoke test on Node 18, 20 and 22. See [CHANGELOG.md](CHANGELOG.md) for release notes.
+CI runs the smoke test on Node 18, 20, 22 and 24. See [CHANGELOG.md](CHANGELOG.md) for release notes.
 
 ## Zero Dependencies
 
-Uses only Node.js built-ins (`fs`, `path`, `os`, `readline`). No `npm install` needed.
+Uses only Node.js built-ins (`fs`, `path`, `os`, `crypto`, `readline`). No `npm install` needed.
 
 ## License
 

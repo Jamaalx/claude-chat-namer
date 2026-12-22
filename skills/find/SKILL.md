@@ -17,7 +17,7 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/cli.js" list --all --json --limit 10
 ```
 Pick 2–4 short keywords from the user's words; if nothing matches, retry once with fewer or synonym keywords.
 
-Reply with a short numbered list: title, date, directory, and for content matches the snippet. When one result clearly fits, give its `resume` field as the command to run in a new terminal, exactly as printed (it starts with `cd`, because `claude --resume` only works from the session's directory). If they would rather continue here, offer to recap it (the `recap` skill).
+Reply with a short numbered list: title, date, directory, and for content matches the snippet. When one result clearly fits, give its `resume` field as the command to run in a new terminal, exactly as printed (it starts with `cd`, so Claude works in the session's directory; without a `cd`, that directory no longer exists). If they would rather continue here, offer to recap it (the `recap` skill).
 
 If the command says no Claude Code transcripts were found, use path B.
 

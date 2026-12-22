@@ -23,7 +23,8 @@ config directory (`~/.claude`, or `$CLAUDE_CONFIG_DIR`):
    - Timestamps of when names were created
 2. `~/.claude/chat-namer/cache.json` (since 1.1.0), a speed cache so listing
    and searching thousands of conversations stays fast:
-   - Per transcript: size, modification time and how far it was read
+   - Per transcript: size, modification time, how far it was read and a hash
+     to notice when it was rewritten
    - Its title, directory, message count, first message, and up to 64 KB of
      the text you typed in it (used for full-text search)
 
