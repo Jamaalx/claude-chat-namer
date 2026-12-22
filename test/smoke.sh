@@ -141,21 +141,21 @@ grep -q "$U3" "$PROJ/chat-names.json" && fail "hook named an empty transcript"
 # ─── v1.1: native titles, --all, full-text search, resume, recap, cache ─────
 
 OTHER="$HOME/.claude/projects/-home-user-other"
-mkdir -p "$OTHER"
+mkdir -p "$OTHER" "$HOME/work/other" "$HOME/work/my app's dir"
 U5=eeeeeeee-5555-4555-8555-555555555555 # ai-title, then /rename (agent-name)
 U6=ffffffff-6666-4666-8666-666666666666 # ai-title only, path with a space
 cat > "$OTHER/$U5.jsonl" <<JSONL
-{"parentUuid":null,"isSidechain":false,"cwd":"/home/user/other","sessionId":"$U5","type":"user","message":{"role":"user","content":"Set up the billing webhook"},"uuid":"55555555-0000-4000-8000-000000000001","timestamp":"2026-09-01T08:00:00.000Z"}
-{"parentUuid":"55555555-0000-4000-8000-000000000001","isSidechain":false,"cwd":"/home/user/other","sessionId":"$U5","type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"Webhook ready."}]},"uuid":"55555555-0000-4000-8000-000000000002","timestamp":"2026-09-01T08:00:05.000Z"}
+{"parentUuid":null,"isSidechain":false,"cwd":"$HOME/work/other","sessionId":"$U5","type":"user","message":{"role":"user","content":"Set up the billing webhook"},"uuid":"55555555-0000-4000-8000-000000000001","timestamp":"2026-09-01T08:00:00.000Z"}
+{"parentUuid":"55555555-0000-4000-8000-000000000001","isSidechain":false,"cwd":"$HOME/work/other","sessionId":"$U5","type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"Webhook ready."}]},"uuid":"55555555-0000-4000-8000-000000000002","timestamp":"2026-09-01T08:00:05.000Z"}
 {"type":"ai-title","aiTitle":"Billing webhook setup","sessionId":"$U5"}
-{"parentUuid":"55555555-0000-4000-8000-000000000002","isSidechain":false,"cwd":"/home/user/other","sessionId":"$U5","type":"user","message":{"role":"user","content":"now verify the stripe signature header"},"uuid":"55555555-0000-4000-8000-000000000003","timestamp":"2026-09-01T08:02:00.000Z"}
-{"parentUuid":"55555555-0000-4000-8000-000000000003","isSidechain":true,"cwd":"/home/user/other","sessionId":"$U5","type":"user","message":{"role":"user","content":"subagent secret marmalade"},"uuid":"55555555-0000-4000-8000-000000000004","timestamp":"2026-09-01T08:02:01.000Z"}
-{"parentUuid":"55555555-0000-4000-8000-000000000003","isSidechain":false,"cwd":"/home/user/other","sessionId":"$U5","type":"assistant","message":{"role":"assistant","content":[{"type":"tool_use","id":"t1","name":"Bash","input":{"command":"echo '{\\"type\\":\\"user\\"}'"}}]},"uuid":"55555555-0000-4000-8000-000000000005","timestamp":"2026-09-01T08:02:05.000Z"}
+{"parentUuid":"55555555-0000-4000-8000-000000000002","isSidechain":false,"cwd":"$HOME/work/other","sessionId":"$U5","type":"user","message":{"role":"user","content":"now verify the stripe signature header"},"uuid":"55555555-0000-4000-8000-000000000003","timestamp":"2026-09-01T08:02:00.000Z"}
+{"parentUuid":"55555555-0000-4000-8000-000000000003","isSidechain":true,"cwd":"$HOME/work/other","sessionId":"$U5","type":"user","message":{"role":"user","content":"subagent secret marmalade"},"uuid":"55555555-0000-4000-8000-000000000004","timestamp":"2026-09-01T08:02:01.000Z"}
+{"parentUuid":"55555555-0000-4000-8000-000000000003","isSidechain":false,"cwd":"$HOME/work/other","sessionId":"$U5","type":"assistant","message":{"role":"assistant","content":[{"type":"tool_use","id":"t1","name":"Bash","input":{"command":"echo '{\\"type\\":\\"user\\"}'"}}]},"uuid":"55555555-0000-4000-8000-000000000005","timestamp":"2026-09-01T08:02:05.000Z"}
 {"type":"agent-name","agentName":"Stripe billing","sessionId":"$U5"}
 JSONL
 cat > "$OTHER/$U6.jsonl" <<JSONL
-{"parentUuid":null,"isSidechain":false,"cwd":"/home/user/my app's dir","sessionId":"$U6","type":"user","message":{"role":"user","content":"Write the landing page copy"},"uuid":"66666666-0000-4000-8000-000000000001","timestamp":"2026-09-02T08:00:00.000Z"}
-{"parentUuid":"66666666-0000-4000-8000-000000000001","isSidechain":false,"cwd":"/home/user/my app's dir","sessionId":"$U6","type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"Here is a draft."}]},"uuid":"66666666-0000-4000-8000-000000000002","timestamp":"2026-09-02T08:00:05.000Z"}
+{"parentUuid":null,"isSidechain":false,"cwd":"$HOME/work/my app's dir","sessionId":"$U6","type":"user","message":{"role":"user","content":"Write the landing page copy"},"uuid":"66666666-0000-4000-8000-000000000001","timestamp":"2026-09-02T08:00:00.000Z"}
+{"parentUuid":"66666666-0000-4000-8000-000000000001","isSidechain":false,"cwd":"$HOME/work/my app's dir","sessionId":"$U6","type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"Here is a draft."}]},"uuid":"66666666-0000-4000-8000-000000000002","timestamp":"2026-09-02T08:00:05.000Z"}
 {"type":"ai-title","aiTitle":"Landing page copy","sessionId":"$U6"}
 JSONL
 
@@ -172,7 +172,7 @@ assert_contains "[renamed] Stripe billing" "$out"
 echo "- --all"
 out="$($CLI list --all)"
 assert_contains "6 conversation(s) in all projects" "$out"
-assert_contains "/home/user/other" "$out"
+assert_contains "$HOME/work/other" "$out"
 out="$($CLI list --all --limit 2)"
 assert_contains "4 more (use --limit <n>)" "$out"
 
@@ -189,16 +189,16 @@ assert_contains "Help me fix the wolt" "$out"
 
 echo "- resume"
 out="$($CLI resume eeee --all --print)"
-assert_contains "cd /home/user/other && claude --resume $U5" "$out"
+assert_contains "cd $HOME/work/other && claude --resume $U5" "$out"
 out="$($CLI resume ffff --all --print)"
-assert_contains "cd '/home/user/my app'\\''s dir' && claude --resume $U6" "$out"
+assert_contains "cd '$HOME/work/my app'\\''s dir' && claude --resume $U6" "$out"
 out="$($CLI resume "landing" --all --print)"
 assert_contains "claude --resume $U6" "$out"
 
 echo "- json"
 $CLI search billing --all --json | node -e '
   const r = JSON.parse(require("fs").readFileSync(0, "utf-8"));
-  if (r.length !== 1 || r[0].title !== "Stripe billing" || r[0].source !== "renamed" || !r[0].resume.startsWith("cd /home/user/other")) {
+  if (r.length !== 1 || r[0].title !== "Stripe billing" || r[0].source !== "renamed" || !r[0].resume.startsWith("cd " + process.env.HOME + "/work/other")) {
     console.error(JSON.stringify(r)); process.exit(1);
   }' || fail "json output"
 
@@ -210,7 +210,7 @@ assert_not_contains "marmalade" "$out"
 
 echo "- cache picks up appended lines"
 cat >> "$OTHER/$U6.jsonl" <<JSONL
-{"parentUuid":"66666666-0000-4000-8000-000000000002","isSidechain":false,"cwd":"/home/user/my app's dir","sessionId":"$U6","type":"user","message":{"role":"user","content":"add a pricing table with quokka plans"},"uuid":"66666666-0000-4000-8000-000000000003","timestamp":"2026-09-02T08:03:00.000Z"}
+{"parentUuid":"66666666-0000-4000-8000-000000000002","isSidechain":false,"cwd":"$HOME/work/my app's dir","sessionId":"$U6","type":"user","message":{"role":"user","content":"add a pricing table with quokka plans"},"uuid":"66666666-0000-4000-8000-000000000003","timestamp":"2026-09-02T08:03:00.000Z"}
 {"type":"ai-title","aiTitle":"Landing page and pricing","sessionId":"$U6"}
 JSONL
 out="$($CLI search quokka --all)"
@@ -225,5 +225,141 @@ echo "- truncated cache file is ignored"
 echo '{"version":2,"files":{' > "$HOME/.claude/chat-namer/cache.json"
 out="$($CLI list --all)"
 assert_contains "6 conversation(s)" "$out"
+
+
+# ─── v1.1.1: what Claude Code writes under the user's role ──────────────────
+
+NEW="$HOME/.claude/projects/-home-user-new"
+mkdir -p "$NEW"
+# line <file> <type> <json content> [extra json fields]
+line() {
+  printf '{"parentUuid":null,"isSidechain":false,"cwd":"/gone/dir","type":"%s","message":{"role":"%s","content":%s},"timestamp":"2026-12-01T08:00:00.000Z"%s}\n' \
+    "$2" "$2" "$3" "${4:+,$4}" >> "$1"
+}
+N1=11110000-0000-4000-8000-000000000001
+f="$NEW/$N1.jsonl"
+line "$f" user '"This session is being continued from walrus"' '"isCompactSummary":true,"isVisibleInTranscriptOnly":true'
+line "$f" user '"<task-notification>\n<summary>walrus build finished</summary>\n</task-notification>"' '"origin":{"kind":"task-notification"}'
+line "$f" user '"<bash-stdout>walrus</bash-stdout><bash-stderr></bash-stderr>"'
+line "$f" user '"[Request interrupted by user]"'
+line "$f" user '"walrus from another session"' '"origin":{"kind":"peer"}'
+line "$f" user '[{"type":"text","text":"<ide_opened_file>The user opened the file /x/walrus.ts in the IDE.</ide_opened_file>"},{"type":"text","text":"hi"}]'
+line "$f" assistant '[{"type":"text","text":"Hello."}]'
+line "$f" user '[{"type":"text","text":"<ide_selection>The user selected walrus</ide_selection>"},{"type":"text","text":"Explain the retry loop"}]'
+line "$f" assistant '[{"type":"text","text":"It retries."}]'
+
+N2=11110000-0000-4000-8000-000000000002
+f="$NEW/$N2.jsonl"
+line "$f" user '"<command-name>/clear</command-name>\n<command-message>clear</command-message>\n<command-args></command-args>"'
+line "$f" user '"<command-message>audit</command-message>\n<command-name>/audit</command-name>\n<command-args>the narwhal service</command-args>"'
+line "$f" assistant '[{"type":"text","text":"Audit done."}]'
+line "$NEW/agent-abc123.jsonl" user '"subagent transcript of an older version"' '"agentId":"abc123"'
+
+echo "- text the user did not type is not a title, a search hit or a recap turn"
+out="$($CLI list --project user-new)"
+assert_contains "2 conversation(s)" "$out"                    # agent-*.jsonl is not a conversation
+assert_contains "[auto] Explain the retry loop" "$out"        # IDE block skipped, "hi" gives way
+assert_contains "No conversations matching" "$($CLI search walrus --all)"
+out="$($CLI recap $N1 --all)"
+assert_not_contains "walrus" "$out"
+assert_not_contains "Request interrupted" "$out"
+assert_contains "Explain the retry loop" "$out"
+
+echo "- a conversation of slash commands only"
+assert_contains "[auto] /audit the narwhal service" "$($CLI list --project user-new)"
+assert_contains "1 result(s)" "$($CLI search narwhal --all)"
+assert_contains "/audit the narwhal service" "$($CLI recap $N2 --all)"
+
+echo "- hook: same rules, reads only the first exchange"
+hook "{\"transcript_path\":\"$NEW/$N1.jsonl\"}" > /dev/null
+grep -q '"name": "Explain the retry loop"' "$NEW/chat-names.json" || fail "hook name: $(cat "$NEW/chat-names.json")"
+hook "{\"transcript_path\":\"$NEW/$N2.jsonl\"}" > /dev/null
+grep -q "$N2" "$NEW/chat-names.json" && fail "hook stored a command as the name"
+node --input-type=module -e '
+  const { readTranscript } = await import("file://" + process.argv[1]);
+  const m = readTranscript(process.argv[2], { until: (m) => m.messageCount >= 2 });
+  if (m.messageCount !== 2) { console.error(m.messageCount); process.exit(1); }
+' "$ROOT/scripts/index.js" "$NEW/$N1.jsonl" || fail "readTranscript did not stop early"
+
+echo "- hook: a multi-byte path split between two stdin chunks"
+mkdir -p "$HOME/.claude/projects/-é"
+cp "$PROJ/$U1.jsonl" "$HOME/.claude/projects/-é/"
+node -e '
+  const [hook, path] = process.argv.slice(1);
+  const c = require("child_process").spawn(process.execPath, [hook], { stdio: ["pipe", "ignore", "inherit"] });
+  const b = Buffer.from(JSON.stringify({ transcript_path: path }));
+  const cut = b.indexOf(0xc3) + 1;
+  c.stdin.write(b.subarray(0, cut));
+  setTimeout(() => c.stdin.end(b.subarray(cut)), 300);
+' "$ROOT/scripts/hook-auto-name.js" "$HOME/.claude/projects/-é/$U1.jsonl"
+[ -f "$HOME/.claude/projects/-é/chat-names.json" ] || fail "hook lost a split character"
+rm -r "$HOME/.claude/projects/-é"
+
+echo "- damaged chat-names.json: still lists, never overwritten"
+cp "$NEW/chat-names.json" "$HOME/names.bak"
+for bad in '{"half": ' 'null'; do
+  printf '%s' "$bad" > "$NEW/chat-names.json"
+  assert_contains "2 conversation(s)" "$($CLI list --project user-new)"
+  $CLI name $N1 "Lost" --project user-new > /dev/null 2>&1 && fail "name reported success on a damaged file"
+  hook "{\"transcript_path\":\"$NEW/$N1.jsonl\"}" > /dev/null
+  [ "$(cat "$NEW/chat-names.json")" = "$bad" ] || fail "damaged chat-names.json was overwritten"
+done
+mv "$HOME/names.bak" "$NEW/chat-names.json"
+
+echo "- ambiguous UUID prefix is refused"
+out="$($CLI name 1111 "Wrong one" --project user-new)"
+assert_contains "2 conversations start with \"1111\"" "$out"
+grep -q "Wrong one" "$NEW/chat-names.json" && fail "named one of several matches"
+assert_contains "pick one by UUID" "$($CLI resume 1111 --all --print)"
+
+echo "- resume: no cd into a directory that is gone; Windows paths"
+out="$($CLI resume $N1 --all --print)"
+assert_contains "claude --resume $N1" "$out"
+assert_not_contains "cd " "$out"
+W1=22220000-0000-4000-8000-000000000001
+mkdir -p "$HOME/.claude/projects/C--Users-me-my-app" "$HOME/win"
+sed 's#"/gone/dir"#"C:\\\\Users\\\\me\\\\my app"#' "$NEW/$N1.jsonl" > "$HOME/.claude/projects/C--Users-me-my-app/$W1.jsonl"
+(cd "$HOME/win" && mkdir 'C:\Users\me\my app')
+out="$(cd "$HOME/win" && $CLI resume $W1 --all --print)"
+assert_contains "cd \"C:\\Users\\me\\my app\"; claude --resume $W1" "$out"
+assert_contains "$W1" "$(CLAUDE_PROJECT_DIR='c:\Users\me\my app' $CLI list)"
+
+echo "- project lookup: long paths, exact name first"
+LONG="/$(printf 'abcdefghi/%.0s' $(seq 25))end"
+ENC="$(printf '%s' "$LONG" | sed 's/[^a-zA-Z0-9]/-/g' | cut -c1-200)-tbyrua"
+mkdir -p "$HOME/.claude/projects/$ENC" "$HOME/.claude/projects/-abcdefghi" # and one of a parent directory
+line "$HOME/.claude/projects/$ENC/$N1.jsonl" user '"Deep directory"'
+assert_contains "[auto] Deep directory" "$(CLAUDE_PROJECT_DIR="$LONG" $CLI list)"
+for i in 3 4 5 6; do mkdir -p "$HOME/.claude/projects/-a$i-home-user-new"; done
+assert_contains "2 conversation(s)" "$($CLI list --project -home-user-new)"
+
+echo "- cache: a transcript trimmed in place is read again"
+f="$NEW/$N2.jsonl"
+line "$f" user '"pelican"'
+assert_contains "1 result(s)" "$($CLI search pelican --all)"
+cat "$NEW/$N1.jsonl" "$NEW/$N1.jsonl" "$NEW/$N1.jsonl" > "$HOME/longer"
+cat "$HOME/longer" > "$f"   # same inode, larger, different content
+assert_contains "No conversations matching" "$($CLI search pelican --all)"
+echo '{"version":3}' > "$HOME/.claude/chat-namer/cache.json"
+assert_contains "2 conversation(s)" "$($CLI list --project -home-user-new)"
+
+echo "- cache: written once per run, not once per project"
+rm "$HOME/.claude/chat-namer/cache.json"
+node --input-type=module -e '
+  import fs from "node:fs"; import { syncBuiltinESMExports } from "node:module";
+  let writes = 0; const real = fs.writeFileSync;
+  fs.writeFileSync = (...a) => { writes++; return real(...a); };
+  syncBuiltinESMExports();
+  const { getAllConversations } = await import("file://" + process.argv[1]);
+  getAllConversations();
+  if (writes !== 1) { console.error("cache writes:", writes); process.exit(1); }
+' "$ROOT/scripts/index.js" || fail "cache written more than once"
+
+echo "- no transcripts with --json: valid JSON on stdout, the reason on stderr"
+EMPTY="$(mktemp -d)"
+[ "$(HOME=$EMPTY $CLI search x --all --json 2>/dev/null)" = "[]" ] || fail "stdout is not []"
+assert_contains "No Claude Code transcripts found" "$(HOME=$EMPTY $CLI search x --all --json 2>&1 >/dev/null)"
+assert_contains "No Claude Code transcripts found" "$(HOME=$EMPTY $CLI recap x --all)"
+rmdir "$EMPTY"
 
 echo "OK: all smoke tests passed"
