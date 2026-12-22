@@ -85,6 +85,7 @@ const TYPE_RE = /(?:^|[^\\])"type":"(user|assistant|ai-title|agent-name|custom-t
 function emptyMeta() {
   return {
     firstMessage: null,
+    firstCommand: null, // "/audit src/": the title when nothing else was typed
     messageCount: 0,
     cwd: null,
     nativeTitle: null, // set with /rename inside Claude Code
@@ -134,12 +135,13 @@ function consumeLine(meta, line) {
       if (entry.isSidechain) return; // subagent traffic, not the conversation
       meta.messageCount++;
       if (!meta.cwd && entry.cwd) meta.cwd = entry.cwd;
-      if (entry.isMeta) return;
-      const text = extractTextFromMessage(entry.message);
-      if (!isRealUserText(text)) return;
-      if (!meta.firstMessage) meta.firstMessage = text;
-      if (meta.searchText.length < MAX_SEARCH_TEXT) {
-        meta.searchText = (meta.searchText + "\n" + text).slice(0, MAX_SEARCH_TEXT);
+      const { text, command } = typedByUser(entry);
+      if (command && !meta.firstCommand) meta.firstCommand = command;
+      // A first message that makes no title ("hi") gives way to the next one.
+      if (text && !generateAutoName(meta.firstMessage)) meta.firstMessage = text;
+      const typed = text || command;
+      if (typed && meta.searchText.length < MAX_SEARCH_TEXT) {
+        meta.searchText = (meta.searchText + "\n" + typed).slice(0, MAX_SEARCH_TEXT);
       }
       return;
     }
@@ -223,7 +225,9 @@ export function getTranscriptMeta(filePath, stat = statSync(filePath)) {
 export function getConversations(projectPath) {
   if (!existsSync(projectPath)) return [];
 
-  const files = readdirSync(projectPath).filter((f) => f.endsWith(".jsonl"));
+  // agent-*.jsonl: subagent transcripts of older Claude Code versions (newer
+  // ones keep them in a subdirectory). They cannot be resumed.
+  const files = readdirSync(projectPath).filter((f) => f.endsWith(".jsonl") && !f.startsWith("agent-"));
   const names = loadNames(join(projectPath, NAMES_FILE));
   const project = basename(projectPath);
 
@@ -239,7 +243,8 @@ export function getConversations(projectPath) {
     } catch {
       continue; // vanished or unreadable
     }
-    const autoName = generateAutoName(meta.firstMessage) || "Empty conversation";
+    const autoName =
+      generateAutoName(meta.firstMessage) || generateAutoName(meta.firstCommand) || "Empty conversation";
     const own = names[uuid];
     const conv = {
       uuid,
@@ -296,32 +301,87 @@ export function resolveTitle(conv) {
  * Extract text content from a message object
  */
 export function extractTextFromMessage(message) {
-  if (!message) return null;
+  return textBlocks(message).join("\n") || null;
+}
 
-  const content = message.content;
-  if (typeof content === "string") return content;
+function textBlocks(message) {
+  const content = message?.content;
+  if (typeof content === "string") return [content];
+  if (!Array.isArray(content)) return [];
+  return content.filter((b) => b && b.type === "text" && b.text).map((b) => b.text);
+}
 
-  if (Array.isArray(content)) {
-    for (const block of content) {
-      if (block && block.type === "text" && block.text) {
-        return block.text;
-      }
-    }
-  }
-  return null;
+// Claude Code writes slash commands and their output, reminders, background
+// task results and what is open in the IDE into the transcript as "user"
+// entries wrapped in these tags. The user did not type them, so they make
+// terrible names and search hits.
+const HARNESS_BLOCK_RE = new RegExp(
+  "^\\s*<(" +
+    [
+      "command-name",
+      "command-message",
+      "command-args",
+      "local-command-stdout",
+      "local-command-stderr",
+      "local-command-caveat",
+      "bash-input",
+      "bash-stdout",
+      "bash-stderr",
+      "bash-exit-code",
+      "system-reminder",
+      "task-notification",
+      "teammate-message",
+      "cross-session-message",
+      "user-prompt-submit-hook",
+      "ide_opened_file",
+      "ide_selection",
+    ].join("|") +
+    ")(?:\\s[^>]*)?>[\\s\\S]*?(?:</\\1>|$)"
+);
+
+// What is left of `text` without the blocks Claude Code put in front of it.
+function stripHarness(text) {
+  let rest = text || "";
+  for (let m; (m = HARNESS_BLOCK_RE.exec(rest)); ) rest = rest.slice(m[0].length);
+  rest = rest.trim();
+  return /^\[Request interrupted by user[^\]]*\]$/.test(rest) ? "" : rest;
 }
 
 /**
- * Claude Code writes slash commands and their output into the transcript as
- * "user" entries wrapped in <command-name>, <local-command-stdout>, etc.
- * Those are not something the user typed, so they make terrible names.
+ * True when there is something the user typed in `text`.
  */
 export function isRealUserText(text) {
-  if (!text) return false;
-  const t = text.trimStart();
-  return !/^<(command-name|command-message|command-args|local-command-stdout|local-command-stderr|local-command-caveat|system-reminder)>/.test(
-    t
-  );
+  return stripHarness(text) !== "";
+}
+
+// Built-in commands that say nothing about what the conversation is about.
+const HOUSEKEEPING_RE =
+  /^\/(clear|compact|config|context|copy|cost|doctor|effort|exit|export|fast|help|hooks|ide|login|logout|mcp|memory|model|permissions|plugin|quit|reload-plugins|rename|resume|rewind|stats|status|tasks|theme|upgrade|usage)\b(?!-)/;
+
+function commandLine(text) {
+  const shell = /^\s*<bash-input>\s*([\s\S]*?)\s*<\/bash-input>/.exec(text)?.[1];
+  if (shell) return `!${shell}`;
+  const name = /<command-name>\s*([\s\S]*?)\s*<\/command-name>/.exec(text)?.[1];
+  if (!name || HOUSEKEEPING_RE.test(name)) return null;
+  const args = /<command-args>\s*([\s\S]*?)\s*<\/command-args>/.exec(text)?.[1];
+  return args ? `${name} ${args}` : name;
+}
+
+/**
+ * What the user typed in a "user" transcript entry: prose in `text`, or a
+ * slash command (or !command) with its arguments in `command`. Both null for everything
+ * Claude Code writes under the user's role.
+ */
+function typedByUser(entry) {
+  const none = { text: null, command: null };
+  if (entry.isMeta || entry.isSidechain) return none;
+  if (entry.isCompactSummary || entry.isVisibleInTranscriptOnly) return none;
+  if (["task-notification", "peer"].includes(entry.origin?.kind)) return none;
+
+  const blocks = textBlocks(entry.message);
+  const text = blocks.map(stripHarness).filter(Boolean).join("\n");
+  if (text) return { text, command: null };
+  return { text: null, command: blocks.map(commandLine).find(Boolean) || null };
 }
 
 /**
@@ -465,8 +525,9 @@ export function autoNameAll(projectPath) {
   let named = 0;
 
   for (const conv of conversations) {
-    if (!conv.name && conv.autoName && conv.autoName !== "Empty conversation") {
-      nameConversation(projectPath, conv.uuid, conv.autoName, { auto: true });
+    const name = generateAutoName(conv.firstMessage);
+    if (!conv.name && name) {
+      nameConversation(projectPath, conv.uuid, name, { auto: true });
       named++;
     }
   }
@@ -517,17 +578,14 @@ export function readRecap(filePath, { turns = 12, maxChars = 12000 } = {}) {
       return;
     }
     if (entry.isSidechain || entry.isMeta) return;
-    const content = entry.message?.content;
-    let text = null;
-    if (typeof content === "string") text = content;
-    else if (Array.isArray(content)) {
-      text = content
-        .filter((b) => b && b.type === "text" && b.text)
-        .map((b) => b.text)
-        .join("\n");
+    let text;
+    if (entry.type === "user") {
+      const typed = typedByUser(entry);
+      text = typed.text || typed.command;
+    } else if (entry.type === "assistant") {
+      text = extractTextFromMessage(entry.message);
     }
     if (!text || !text.trim()) return;
-    if (entry.type === "user" && !isRealUserText(text)) return;
     items.push({ role: entry.type, text: text.trim(), at: entry.timestamp || null });
     if (items.length > turns * 2) items.shift();
   };
