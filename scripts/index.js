@@ -12,6 +12,7 @@ import {
 } from "fs";
 import { join, basename, dirname } from "path";
 import { homedir } from "os";
+import { createHash } from "crypto";
 import { createInterface } from "readline";
 import { fileURLToPath } from "url";
 
@@ -22,7 +23,7 @@ const NAMES_FILE = "chat-names.json";
 const CACHE_DIR = join(CLAUDE_DIR, "chat-namer");
 const CACHE_FILE = join(CACHE_DIR, "cache.json");
 // Bump when the shape of the cached metadata changes.
-const CACHE_VERSION = 2;
+const CACHE_VERSION = 3;
 // What the user typed in one conversation, kept for full-text search.
 const MAX_SEARCH_TEXT = 64 * 1024;
 
@@ -174,7 +175,7 @@ function loadCache() {
   if (cache) return cache;
   try {
     const data = JSON.parse(readFileSync(CACHE_FILE, "utf-8"));
-    cache = data.version === CACHE_VERSION ? data : { version: CACHE_VERSION, files: {} };
+    cache = data?.version === CACHE_VERSION && data.files ? data : { version: CACHE_VERSION, files: {} };
   } catch {
     cache = { version: CACHE_VERSION, files: {} };
   }
@@ -199,8 +200,26 @@ export function flushCache() {
 }
 
 /**
- * Metadata for one transcript. Transcripts are append-only, so when a file
- * only grew we parse just the new bytes.
+ * Hash of the start of a transcript and of the bytes just before `offset`.
+ * Transcripts normally only grow, but Claude Code can also trim one in place
+ * (CLAUDE_CODE_TRANSCRIPT_LOCAL_GC); then what we read before is gone.
+ */
+function fingerprint(filePath, offset) {
+  const fd = openSync(filePath, "r");
+  try {
+    const n = Math.min(512, offset);
+    const buf = Buffer.alloc(n * 2);
+    readSync(fd, buf, 0, n, 0);
+    readSync(fd, buf, n, n, offset - n);
+    return createHash("sha1").update(buf).digest("base64");
+  } finally {
+    closeSync(fd);
+  }
+}
+
+/**
+ * Metadata for one transcript. When a file only grew since the last run we
+ * parse just the new bytes.
  */
 export function getTranscriptMeta(filePath, stat = statSync(filePath)) {
   const c = loadCache();
@@ -209,14 +228,26 @@ export function getTranscriptMeta(filePath, stat = statSync(filePath)) {
 
   let meta;
   let offset;
-  if (hit && stat.size > hit.offset && hit.ino === stat.ino) {
+  if (
+    hit &&
+    stat.size >= hit.size &&
+    hit.ino === stat.ino &&
+    hit.fingerprint === fingerprint(filePath, hit.offset)
+  ) {
     meta = { ...hit.meta };
     offset = scanFile(filePath, meta, hit.offset);
   } else {
     meta = emptyMeta();
     offset = scanFile(filePath, meta, 0);
   }
-  c.files[filePath] = { size: stat.size, mtimeMs: stat.mtimeMs, ino: stat.ino, offset, meta };
+  c.files[filePath] = {
+    size: stat.size,
+    mtimeMs: stat.mtimeMs,
+    ino: stat.ino,
+    offset,
+    fingerprint: fingerprint(filePath, offset),
+    meta,
+  };
   cacheDirty = true;
   return meta;
 }
@@ -226,7 +257,7 @@ export function getTranscriptMeta(filePath, stat = statSync(filePath)) {
 /**
  * Get all conversations for a project
  */
-export function getConversations(projectPath) {
+export function getConversations(projectPath, { flush = true } = {}) {
   if (!existsSync(projectPath)) return [];
 
   // agent-*.jsonl: subagent transcripts of older Claude Code versions (newer
@@ -272,7 +303,7 @@ export function getConversations(projectPath) {
     Object.assign(conv, resolveTitle(conv));
     out.push(conv);
   }
-  flushCache();
+  if (flush) flushCache();
   return out.sort((a, b) => b.lastModified - a.lastModified);
 }
 
@@ -280,9 +311,10 @@ export function getConversations(projectPath) {
  * All conversations of every project, newest first.
  */
 export function getAllConversations() {
-  return getProjects()
-    .flatMap((p) => getConversations(p.path))
-    .sort((a, b) => b.lastModified - a.lastModified);
+  // The cache is one file for all projects: write it once, not per project.
+  const all = getProjects().flatMap((p) => getConversations(p.path, { flush: false }));
+  flushCache();
+  return all.sort((a, b) => b.lastModified - a.lastModified);
 }
 
 /**
